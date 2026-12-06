@@ -73,19 +73,7 @@ def test_reject_and_double_approve(env):
 
 
 # --- agent loop with a scripted fake Claude client -------------------------------------------
-def _msg(stop, *blocks):
-    return SimpleNamespace(stop_reason=stop, content=list(blocks))
-
-
-class FakeClient:
-    def __init__(self, responses):
-        self.responses = iter(responses)
-        self.calls = []
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
-
-    def _create(self, **kw):
-        self.calls.append(kw)
-        return next(self.responses)
+from fakes import FakeClient, _msg  # noqa: E402
 
 
 def test_agent_loop_runs_tools_and_returns_text(env):

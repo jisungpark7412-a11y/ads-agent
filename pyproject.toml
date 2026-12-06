@@ -3,13 +3,14 @@ name = "ads-agent"
 version = "0.1.0"
 description = "Conversational agent for creating and optimizing ad campaigns across Google, Meta, Reddit and Pinterest"
 requires-python = ">=3.11"
-dependencies = ["anthropic>=1.0", "pydantic>=2.6"]
+dependencies = ["anthropic>=1.0", "pydantic>=2.6", "fastapi>=0.110", "uvicorn>=0.29"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx>=0.27"]
 
 [project.scripts]
 ads-agent = "ads_agent.cli:main"
+ads-agent-web = "ads_agent.web:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -17,3 +18,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["ads_agent*"]
+
+[tool.setuptools.package-data]
+ads_agent = ["static/*"]

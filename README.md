@@ -19,6 +19,7 @@ marketer ⇄ CLI chat ⇄ AdsAgent (Claude tool loop) ⇄ ToolExecutor
 | Agent | `ads_agent/agent.py` | Claude Opus 5.5 tool-use loop, adaptive thinking, server-side refusal fallback |
 | Tools | `ads_agent/tools.py` | Tool schemas exposed to Claude and their execution |
 | Approval gate | `ads_agent/proposals.py` | Every spend-affecting action is a proposal. Only the app (not the model) can approve. Guardrails are checked at proposal time and again at execution. JSONL audit log. |
+| Web chat | `ads_agent/web.py`, `ads_agent/static/index.html` | FastAPI app and single-page chat; approvals go through `/api/proposals/{id}/approve`, which only the browser calls |
 | Recommendations | `ads_agent/recommendations.py` | Deterministic rules: scale budget-limited winners, cut bids/budgets on campaigns missing CPA/ROAS targets, raise bids on underdelivering manual bids, pause zero-conversion spenders, hold when data is thin |
 
 ### Safety rails
@@ -34,6 +35,12 @@ ant auth login        # or set ANTHROPIC_API_KEY
 ads-agent --demo      # preloads 3 sample campaigns with performance history
 ```
 
+Or use the web chat (chat on the left, Approve / Reject buttons and campaign list on the right):
+
+```bash
+ads-agent-web         # http://127.0.0.1:8000, sample campaigns preloaded (--no-demo to start empty)
+```
+
 Try:
 - "How are my campaigns doing? What should I scale?"
 - "Launch a $40/day Pinterest traffic campaign for our spring trail shoe sale."
@@ -44,11 +51,10 @@ Try:
 ```bash
 pytest
 ```
-Tests cover recommendations, the approval gate, guardrails, and the agent loop with a scripted fake Claude client (no API calls).
+Tests cover recommendations, the approval gate, guardrails, the agent loop and the web API, using a scripted fake Claude client (no API calls).
 
 ## Next steps
 - Real adapters against each platform's sandbox/test accounts (Google Ads test accounts, Meta sandbox ad accounts, Reddit and Pinterest APIs)
-- Web chat UI with approve/reject buttons
 - Persist campaigns, proposals and history in a database
 - Scheduled performance checks that post recommendations
 - Per-platform minimums and bid strategies in the mocks are placeholders and should be checked against each platform's current docs
