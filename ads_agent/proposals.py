@@ -18,7 +18,8 @@ from pydantic import BaseModel, Field
 from .adapters import AdPlatformAdapter, AdPlatformError
 from .models import CampaignSpec, CampaignStatus, Platform
 
-Action = Literal["create_campaign", "launch_campaign", "pause_campaign", "set_daily_budget", "set_bid"]
+Action = Literal["create_campaign", "launch_campaign", "pause_campaign", "set_daily_budget", "set_bid",
+                 "update_measurement"]
 
 
 class Guardrails(BaseModel):
@@ -160,6 +161,9 @@ class ProposalStore:
         if p.action == "set_bid":
             c = adapter.set_bid(p.campaign_id, float(p.params["bid_amount"]))
             return f"{c.id} bid is now ${c.spec.bid_amount:.2f}"
+        if p.action == "update_measurement":
+            m = adapter.update_measurement(**p.params)
+            return f"{p.platform} measurement updated (health {m.score()}/100)"
         raise ValueError(f"unknown action {p.action}")
 
     def _audit(self, event: str, p: Proposal) -> None:

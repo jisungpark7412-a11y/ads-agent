@@ -61,6 +61,7 @@ class CampaignSpec(BaseModel):
     end_date: date | None = None
     targeting: Targeting = Field(default_factory=Targeting)
     creatives: list[Creative] = Field(default_factory=list)
+    conversion_event: str | None = Field(default=None, description="Conversion event the campaign optimizes for")
 
 
 class Campaign(BaseModel):

@@ -9,16 +9,39 @@ import json
 from datetime import date, timedelta
 from typing import Any, Callable
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from .adapters import AdPlatformError
-from .models import PLATFORMS, CampaignSpec
+from .drafts import DraftStore, checklist, progress
+from .measurement import tag_snippet
+from .models import PLATFORMS, BidStrategy, CampaignSpec, Creative, Objective, Targeting
 from .proposals import GuardrailError, ProposalStore
 from .recommendations import RecommendationConfig, analyze
 
 _PLATFORM = {"type": "string", "enum": list(PLATFORMS)}
 _CAMPAIGN_ID = {"type": "string", "description": "Campaign id as returned by list_campaigns"}
 _REASON = {"type": "string", "description": "One sentence on why, shown to the marketer"}
+
+
+
+class DraftFields(BaseModel):
+    """Fields to set on a draft. Omit anything unknown; targeting is merged, add_creative appends one creative."""
+    name: str | None = None
+    objective: Objective | None = None
+    daily_budget: float | None = None
+    bid_strategy: BidStrategy | None = None
+    bid_amount: float | None = None
+    target_cpa: float | None = None
+    target_roas: float | None = None
+    start_date: str | None = None
+    end_date: str | None = None
+    targeting: Targeting | None = None
+    add_creative: Creative | None = None
+    conversion_event: str | None = None
+
+
+_FIELDS = DraftFields.model_json_schema()
+_DRAFT_ID = {"type": "string", "description": "Draft id, e.g. D1"}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -80,6 +103,70 @@ TOOLS: list[dict[str, Any]] = [
             "bid_amount": {"type": "number", "exclusiveMinimum": 0}, "reason": _REASON},
             "required": ["platform", "campaign_id", "bid_amount"], "additionalProperties": False},
     },
+    # -- campaign setup (drafts) --------------------------------------------------
+    {
+        "name": "get_setup_status",
+        "description": "List campaign drafts with their setup checklist (what's done, what's missing) and % complete.",
+        "input_schema": {"type": "object", "properties": {"draft_id": _DRAFT_ID}, "additionalProperties": False},
+    },
+    {
+        "name": "create_draft",
+        "description": "Start a campaign draft with whatever the marketer has told you so far. Drafts spend nothing "
+                       "and need no approval.",
+        "input_schema": {"type": "object", "properties": {"platform": _PLATFORM, "fields": _FIELDS},
+                         "required": ["platform"], "additionalProperties": False},
+    },
+    {
+        "name": "update_draft",
+        "description": "Fill in or change fields on a draft as the marketer gives you details.",
+        "input_schema": {"type": "object", "properties": {"draft_id": _DRAFT_ID, "fields": _FIELDS},
+                         "required": ["draft_id", "fields"], "additionalProperties": False},
+    },
+    {
+        "name": "submit_draft",
+        "description": "When every checklist item is done, turn the draft into a create-campaign proposal for the "
+                       "marketer to approve.",
+        "input_schema": {"type": "object", "properties": {"draft_id": _DRAFT_ID, "reason": _REASON},
+                         "required": ["draft_id"], "additionalProperties": False},
+    },
+    # -- performance ----------------------------------------------------------------
+    {
+        "name": "get_performance_overview",
+        "description": "Performance across all live campaigns: totals plus per-campaign spend, CPA, ROAS, pacing and "
+                       "recommendations. Use get_performance for one campaign in depth.",
+        "input_schema": {"type": "object", "properties": {
+            "lookback_days": {"type": "integer", "minimum": 1, "maximum": 90, "default": 7}},
+            "additionalProperties": False},
+    },
+    # -- measurement ----------------------------------------------------------------
+    {
+        "name": "get_measurement_status",
+        "description": "Measurement setup per platform: tag/pixel, server-side conversions API, conversion events, "
+                       "UTM template, attribution windows, plus issues with fixes and a 0-100 health score.",
+        "input_schema": {"type": "object", "properties": {"platform": _PLATFORM}, "additionalProperties": False},
+    },
+    {
+        "name": "get_tag_snippet",
+        "description": "Get install instructions for a platform's tag/pixel to give to the marketer's web team.",
+        "input_schema": {"type": "object", "properties": {"platform": _PLATFORM}, "required": ["platform"],
+                         "additionalProperties": False},
+    },
+    {
+        "name": "propose_measurement_change",
+        "description": "Propose a measurement change: add a conversion event (optionally with value tracking), set "
+                       "the UTM template, turn the conversions API on, or change attribution windows (0, 1, 7 or 28 "
+                       "days). Needs marketer approval.",
+        "input_schema": {"type": "object", "properties": {
+            "platform": _PLATFORM,
+            "add_event": {"type": "string", "description": "Event name, e.g. purchase, lead, add_to_cart"},
+            "value_tracking": {"type": "boolean"},
+            "utm_template": {"type": "string"},
+            "capi_enabled": {"type": "boolean"},
+            "click_attribution_days": {"type": "integer", "enum": [0, 1, 7, 28]},
+            "view_attribution_days": {"type": "integer", "enum": [0, 1, 7, 28]},
+            "reason": _REASON},
+            "required": ["platform"], "additionalProperties": False},
+    },
     {
         "name": "list_pending_proposals",
         "description": "List proposals still waiting for the marketer's approval.",
@@ -89,8 +176,10 @@ TOOLS: list[dict[str, Any]] = [
 
 
 class ToolExecutor:
-    def __init__(self, store: ProposalStore, today: Callable[[], date] = date.today):
+    def __init__(self, store: ProposalStore, today: Callable[[], date] = date.today,
+                 drafts: DraftStore | None = None):
         self.store = store
+        self.drafts = drafts if drafts is not None else DraftStore()
         self.platforms = store.platforms
         self.today = today
 
@@ -170,4 +259,94 @@ class ToolExecutor:
         p = self.store.propose(platform, "set_bid", campaign_id=campaign_id, reason=reason,
                                params={"bid_amount": bid_amount},
                                summary=f"Change {campaign_id} bid {old} -> ${bid_amount:.2f}")
+        return self._proposed(p)
+
+    # -- campaign setup ---------------------------------------------------------------
+    def draft_view(self, d):
+        items = checklist(d, self.platforms[d.platform])
+        return {"id": d.id, "platform": d.platform, "name": d.name, "progress": progress(items),
+                "submitted_as": d.proposal_id, "checklist": items,
+                "missing": [i["label"] for i in items if not i["done"]]}
+
+    def _t_get_setup_status(self, draft_id: str | None = None):
+        drafts = [self.drafts.get(draft_id)] if draft_id else self.drafts.all()
+        return {"drafts": [self.draft_view(d) for d in drafts]}
+
+    @staticmethod
+    def _fields(fields: dict | None) -> dict:
+        return DraftFields.model_validate(fields or {}).model_dump(mode="json", exclude_none=True, exclude_unset=True)
+
+    def _t_create_draft(self, platform: str, fields: dict | None = None):
+        if platform not in self.platforms:
+            raise ValueError(f"unknown platform {platform}")
+        return self.draft_view(self.drafts.create(platform, **self._fields(fields)))
+
+    def _t_update_draft(self, draft_id: str, fields: dict):
+        return self.draft_view(self.drafts.update(draft_id, **self._fields(fields)))
+
+    def _t_submit_draft(self, draft_id: str, reason: str = ""):
+        d = self.drafts.get(draft_id)
+        view = self.draft_view(d)
+        if view["missing"]:
+            raise ValueError(f"{d.id} is not complete. Missing: {', '.join(view['missing'])}")
+        out = self._t_propose_campaign(d.to_spec().model_dump(mode="json"), reason=reason)
+        self.drafts.mark_submitted(d.id, out["proposal_id"])
+        return out
+
+    # -- performance ------------------------------------------------------------------
+    def performance_overview(self, lookback_days: int = 7):
+        rows, totals = [], {"spend": 0.0, "revenue": 0.0, "conversions": 0.0, "clicks": 0, "impressions": 0}
+        for platform, adapter in self.platforms.items():
+            for c in adapter.list_campaigns():
+                summary, recs = analyze(adapter, c.id, today=self.today(),
+                                        cfg=RecommendationConfig(lookback_days=lookback_days))
+                if summary.spend == 0:
+                    continue
+                for k in totals:
+                    totals[k] += getattr(summary, k)
+                rows.append({"platform": platform, "id": c.id, "name": c.spec.name, "status": c.status.value,
+                             "daily_budget": c.spec.daily_budget, "target_cpa": c.spec.target_cpa,
+                             "target_roas": c.spec.target_roas, **summary.model_dump(exclude={"campaign_id"}),
+                             "recommendations": [r.model_dump() for r in recs if r.kind != "hold"]})
+        t = totals
+        return {"lookback_days": lookback_days, "simulated": True,
+                "totals": {"spend": round(t["spend"], 2), "revenue": round(t["revenue"], 2),
+                           "conversions": round(t["conversions"], 1),
+                           "cpa": round(t["spend"] / t["conversions"], 2) if t["conversions"] else None,
+                           "roas": round(t["revenue"] / t["spend"], 2) if t["spend"] else None,
+                           "ctr": round(t["clicks"] / t["impressions"], 4) if t["impressions"] else None},
+                "campaigns": rows}
+
+    def _t_get_performance_overview(self, lookback_days: int = 7):
+        return self.performance_overview(lookback_days)
+
+    # -- measurement ------------------------------------------------------------------
+    def measurement_view(self, platform: str):
+        m = self.platforms[platform].get_measurement()
+        return {**m.model_dump(), "score": m.score(), "issues": m.issues()}
+
+    def _t_get_measurement_status(self, platform: str | None = None):
+        return {"accounts": [self.measurement_view(p) for p in self.platforms if not platform or p == platform]}
+
+    def _t_get_tag_snippet(self, platform: str):
+        return {"platform": platform, "snippet": tag_snippet(platform)}
+
+    def _t_propose_measurement_change(self, platform: str, reason: str = "", **changes):
+        changes = {k: v for k, v in changes.items() if v is not None}
+        if not changes:
+            raise ValueError("no changes given")
+        parts = []
+        if "add_event" in changes:
+            parts.append(f"add '{changes['add_event']}' event" + (" with value tracking" if changes.get("value_tracking") else ""))
+        elif "value_tracking" in changes:
+            raise ValueError("value_tracking needs add_event to name the event")
+        if "utm_template" in changes:
+            parts.append(f"set UTM template to {changes['utm_template']}")
+        if "capi_enabled" in changes:
+            parts.append(("turn on" if changes["capi_enabled"] else "turn off") + " conversions API")
+        if "click_attribution_days" in changes or "view_attribution_days" in changes:
+            parts.append(f"attribution {changes.get('click_attribution_days', '-')}-day click / "
+                         f"{changes.get('view_attribution_days', '-')}-day view")
+        p = self.store.propose(platform, "update_measurement", params=changes, reason=reason,
+                               summary=f"{platform} measurement: " + "; ".join(parts))
         return self._proposed(p)

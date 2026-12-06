@@ -6,102 +6,153 @@
 <title>Ads Agent</title>
 <link rel="icon" href="data:,">
 <style>
-  :root { --bg:#f6f7f9; --panel:#fff; --line:#e3e6ea; --text:#1d2330; --muted:#6b7280; --accent:#2f5bea;
-          --ok:#1f8a4c; --warn:#b45309; --bad:#c2410c; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--text); background:var(--bg); }
-  header { padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); display:flex; align-items:center; gap:12px; }
-  header h1 { font-size:17px; margin:0; }
-  .badge { font-size:12px; padding:2px 8px; border-radius:999px; background:#fff4e5; color:var(--warn); border:1px solid #f5d6a8; }
-  main { display:grid; grid-template-columns: 1fr 380px; height: calc(100vh - 53px); }
-  #chat { display:flex; flex-direction:column; min-width:0; }
-  #log { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:12px; }
-  .msg { max-width:720px; padding:10px 14px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
-  .user { align-self:flex-end; background:var(--accent); color:#fff; }
-  .agent { align-self:flex-start; background:var(--panel); border:1px solid var(--line); }
-  .event { align-self:center; font-size:13px; color:var(--muted); }
-  .thinking { color:var(--muted); font-style:italic; }
-  form { display:flex; gap:8px; padding:14px 20px; border-top:1px solid var(--line); background:var(--panel); }
-  textarea { flex:1; resize:none; font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:10px; height:46px; }
-  button { font:inherit; border:0; border-radius:8px; padding:8px 14px; cursor:pointer; }
-  button[type=submit] { background:var(--accent); color:#fff; }
+  :root { --bg:#f6f7f9; --panel:#fff; --line:#e3e6ea; --text:#1d2330; --muted:#6b7280; --accent:#2f5bea; --accent-soft:#eef2ff;
+          --good:#1f7a45; --good-bg:#e7f6ed; --warn:#9a5b00; --warn-bg:#fff4e0; --bad:#b42318; --bad-bg:#fdecea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--text); background:var(--bg); }
+  header { height:56px; padding:0 20px; border-bottom:1px solid var(--line); background:var(--panel); display:flex; align-items:center; gap:20px; }
+  header h1 { font-size:16px; margin:0; white-space:nowrap; }
+  nav { display:flex; gap:4px; height:100%; }
+  nav button { white-space:nowrap; background:none; border:0; border-bottom:2px solid transparent; border-radius:0; padding:0 14px; color:var(--muted); font-weight:500; height:100%; }
+  nav button.on { color:var(--text); border-bottom-color:var(--accent); }
+  nav .count { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:999px; background:var(--bad-bg); color:var(--bad); font-size:11px; }
+  .badge { margin-left:auto; font-size:12px; padding:2px 8px; border-radius:999px; background:var(--warn-bg); color:var(--warn); border:1px solid #f1d39b; white-space:nowrap; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 420px; height:calc(100vh - 56px); }
+  #view { overflow-y:auto; padding:20px 24px 40px; }
+  .view-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:4px; }
+  .view-head h2 { margin:0; font-size:20px; }
+  .sub { color:var(--muted); margin:0 0 16px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px; }
+  .chip { background:var(--accent-soft); color:var(--accent); border:1px solid #d6defc; border-radius:999px; padding:5px 12px; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .card h3 { margin:0; font-size:15px; }
+  .muted { color:var(--muted); }
+  .small { font-size:12px; }
+  button { font:inherit; border:0; border-radius:8px; padding:7px 12px; cursor:pointer; }
   button:disabled { opacity:.5; cursor:default; }
-  aside { border-left:1px solid var(--line); background:var(--panel); overflow-y:auto; padding:16px; }
-  aside h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:8px 0 10px; }
-  .card { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:10px; }
-  .proposal { border-color:#c7d2fe; background:#f5f7ff; }
-  .proposal .id { font-weight:600; }
-  .proposal .reason { color:var(--muted); font-size:13px; margin-top:4px; }
-  .actions { display:flex; gap:8px; margin-top:8px; }
-  .approve { background:var(--ok); color:#fff; }
-  .reject { background:#eef0f3; color:var(--text); }
-  .camp { display:flex; justify-content:space-between; gap:8px; font-size:14px; }
-  .camp .meta { color:var(--muted); font-size:13px; }
-  .status { font-size:12px; padding:1px 8px; border-radius:999px; height:fit-content; }
-  .active { background:#e7f6ed; color:var(--ok); } .paused { background:#eef0f3; color:var(--muted); }
-  .empty { color:var(--muted); font-size:14px; }
-  @media (max-width: 860px) { main { grid-template-columns:1fr; height:auto; } aside { border-left:0; border-top:1px solid var(--line); } #log { height:60vh; } }
+  .btn { background:var(--accent); color:#fff; }
+  .btn-soft { background:var(--accent-soft); color:var(--accent); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  /* progress */
+  .bar { height:6px; background:#edf0f3; border-radius:999px; overflow:hidden; margin:10px 0 12px; }
+  .bar > span { display:block; height:100%; background:var(--accent); border-radius:999px; }
+  ul.check { list-style:none; margin:0 0 12px; padding:0; }
+  ul.check li { display:grid; grid-template-columns:20px 130px 1fr; gap:6px; padding:5px 0; border-top:1px solid #f1f3f5; font-size:13px; }
+  ul.check li:first-child { border-top:0; }
+  .ic { font-weight:700; text-align:center; }
+  .ic.ok { color:var(--good); } .ic.todo { color:#9aa1ab; }
+  /* status pills: icon + label, never color alone */
+  .pill { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:500; padding:1px 8px; border-radius:999px; white-space:nowrap; }
+  .pill.good { background:var(--good-bg); color:var(--good); }
+  .pill.warn { background:var(--warn-bg); color:var(--warn); }
+  .pill.bad { background:var(--bad-bg); color:var(--bad); }
+  .pill.neutral { background:#eef0f3; color:var(--muted); }
+  /* KPI tiles */
+  .tiles { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .tile .k { font-size:12px; color:var(--muted); }
+  .tile .v { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; margin-top:2px; }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-top:1px solid var(--line); vertical-align:top; }
+  th { border-top:0; font-size:12px; font-weight:500; color:var(--muted); background:#fafbfc; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .rec { margin-top:6px; display:flex; gap:8px; align-items:flex-start; }
+  .rec button { white-space:nowrap; flex-shrink:0; }
+  .rec .why { font-size:12px; color:var(--muted); }
+  /* measurement */
+  .score { font-size:26px; font-weight:600; font-variant-numeric:tabular-nums; }
+  dl { display:grid; grid-template-columns:150px 1fr; gap:6px 10px; margin:12px 0; font-size:13px; }
+  dt { color:var(--muted); }
+  dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+  dd code { white-space:normal; }
+  .issue { border-top:1px solid #f1f3f5; padding:8px 0; display:grid; grid-template-columns:1fr auto; gap:4px 10px; font-size:13px; }
+  .issue .fix { grid-column:1; color:var(--muted); font-size:12px; }
+  .issue button { grid-row:1 / span 2; grid-column:2; align-self:center; }
+  /* right column */
+  aside { border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
+  #approvals { border-bottom:1px solid var(--line); padding:12px 16px; max-height:42%; overflow-y:auto; }
+  #approvals h4 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .proposal { border:1px solid #c7d2fe; background:#f5f7ff; border-radius:10px; padding:9px 11px; margin-bottom:8px; font-size:13px; }
+  .proposal .reason { color:var(--muted); font-size:12px; margin-top:2px; }
+  .proposal .actions { display:flex; gap:8px; margin-top:8px; }
+  .approve { background:var(--good); color:#fff; } .reject { background:#eef0f3; color:var(--text); }
+  #log { flex:1; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:92%; padding:9px 12px; border-radius:12px; white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .agent { align-self:flex-start; background:#f3f4f6; }
+  .event { align-self:center; font-size:12px; color:var(--muted); text-align:center; }
+  .thinking { color:var(--muted); font-style:italic; }
+  form { display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); }
+  textarea { flex:1; resize:none; font:inherit; padding:9px 11px; border:1px solid var(--line); border-radius:10px; height:64px; }
+  .ctx { font-size:12px; color:var(--muted); padding:0 16px 10px; }
+  .empty { color:var(--muted); }
+  @media (max-width: 1100px) { .tiles { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+  @media (max-width: 900px) { .rec { flex-direction:column; gap:4px; } .badge { display:none; } main { grid-template-columns:1fr; height:auto; } aside { border-left:0; border-top:1px solid var(--line); height:80vh; } }
 </style>
 </head>
 <body>
-<header><h1>Ads Agent</h1><span class="badge">Mock mode, no real spend</span></header>
+<header>
+  <h1>Ads Agent</h1>
+  <nav>
+    <button data-view="setup" class="on">Campaign setup <span class="count" id="c-setup" hidden></span></button>
+    <button data-view="performance">Performance</button>
+    <button data-view="measurement">Measurement <span class="count" id="c-measurement" hidden></span></button>
+  </nav>
+  <span class="badge">Mock platforms · simulated data · no real spend</span>
+</header>
 <main>
-  <section id="chat">
+  <section id="view"></section>
+  <aside>
+    <div id="approvals"><h4>Waiting for your approval</h4><div id="pending"></div></div>
     <div id="log">
-      <div class="msg agent">Hi! I can plan and launch campaigns on Google, Meta, Reddit and Pinterest, and tell you what to scale. Try "How are my campaigns doing?" or "Launch a $40/day Pinterest campaign for our spring sale."</div>
+      <div class="msg agent">Hi! Ask me to set up a campaign, explain how campaigns are performing, or fix your tracking. The buttons on the left send me a prompt for you.</div>
     </div>
     <form id="form">
       <textarea id="input" placeholder="Message the ads agent…" autocomplete="off"></textarea>
-      <button type="submit" id="send">Send</button>
+      <button type="submit" class="btn" id="send">Send</button>
     </form>
-  </section>
-  <aside>
-    <h2>Waiting for your approval</h2>
-    <div id="pending"></div>
-    <h2>Campaigns</h2>
-    <div id="campaigns"></div>
+    <div class="ctx" id="ctx"></div>
   </aside>
 </main>
 <script>
-const log = document.getElementById('log');
-const input = document.getElementById('input');
-const send = document.getElementById('send');
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+const money = n => n == null ? '–' : '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+const money0 = n => n == null ? '–' : '$' + Math.round(n).toLocaleString('en-US');
+const pct = n => n == null ? '–' : Math.round(n * 100) + '%';
+const PLAT = {google:'Google Ads', meta:'Meta', reddit:'Reddit', pinterest:'Pinterest'};
+const VIEW_NAMES = {setup:'Campaign setup', performance:'Performance', measurement:'Measurement'};
+let view = 'setup', state = null, busy = false;
 
-function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>'); }
+/* ---------- chat ---------- */
+const log = $('#log');
 function add(cls, html) { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
-const money = n => '$' + Number(n).toFixed(2);
-
-function render(state) {
-  const p = document.getElementById('pending');
-  p.innerHTML = state.pending.length ? '' : '<div class="empty">Nothing pending.</div>';
-  for (const x of state.pending) {
-    const d = document.createElement('div');
-    d.className = 'card proposal';
-    d.dataset.id = x.id;
-    d.innerHTML = `<div><span class="id">${esc(x.id)}</span> · ${esc(x.platform)}</div><div>${esc(x.summary)}</div>` +
-      (x.reason ? `<div class="reason">${esc(x.reason)}</div>` : '') +
-      `<div class="actions"><button class="approve">Approve</button><button class="reject">Reject</button></div>`;
-    d.querySelector('.approve').onclick = () => decide(x.id, 'approve');
-    d.querySelector('.reject').onclick = () => decide(x.id, 'reject');
-    p.appendChild(d);
-  }
-  const c = document.getElementById('campaigns');
-  c.innerHTML = state.campaigns.length ? '' : '<div class="empty">No campaigns yet.</div>';
-  for (const x of state.campaigns) {
-    const bid = x.bid_amount ? `${x.bid_strategy.replace('_',' ')} ${money(x.bid_amount)}` : x.bid_strategy.replace('_',' ');
-    c.insertAdjacentHTML('beforeend', `<div class="card camp" data-id="${esc(x.id)}"><div><div>${esc(x.name)}</div>` +
-      `<div class="meta">${esc(x.platform)} · ${esc(x.id)} · ${money(x.daily_budget)}/day · ${esc(bid)}</div></div>` +
-      `<span class="status ${esc(x.status)}">${esc(x.status)}</span></div>`);
-  }
-}
 
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   const data = await r.json();
   if (!r.ok) throw new Error(data.detail || r.statusText);
   return data;
 }
+
+async function ask(text) {
+  if (busy || !text.trim()) return;
+  busy = true; $('#send').disabled = true; document.querySelectorAll('[data-prompt]').forEach(b => b.disabled = true);
+  add('user', esc(text));
+  const wait = add('agent thinking', 'Working on it…');
+  try {
+    const data = await api('/api/chat', {message:text, view});
+    wait.className = 'msg agent'; wait.innerHTML = md(data.reply);
+    update(data);
+  } catch (e) { wait.className = 'msg event'; wait.textContent = 'Error: ' + e.message; }
+  finally { busy = false; $('#send').disabled = false; render(); $('#input').focus(); }
+}
+
+$('#form').onsubmit = e => { e.preventDefault(); const t = $('#input').value; $('#input').value = ''; ask(t); };
+$('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit(); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-prompt]'); if (b && !b.disabled) ask(b.dataset.prompt); });
 
 async function decide(id, action) {
   document.querySelectorAll(`.proposal[data-id="${id}"] button`).forEach(b => b.disabled = true);
@@ -109,27 +160,142 @@ async function decide(id, action) {
     const data = await api(`/api/proposals/${id}/${action}`, {});
     const r = data.proposal;
     add('event', esc(`${r.id} ${r.status}: ${r.result || r.summary}`));
-    render(data);
+    update(data);
   } catch (e) { add('event', esc('Error: ' + e.message)); }
 }
 
-document.getElementById('form').onsubmit = async (e) => {
-  e.preventDefault();
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = '';
-  add('user', esc(text));
-  const wait = add('agent thinking', 'Thinking…');
-  send.disabled = true;
-  try {
-    const data = await api('/api/chat', {message: text});
-    wait.className = 'msg agent'; wait.innerHTML = md(data.reply);
-    render(data);
-  } catch (err) { wait.className = 'msg event'; wait.textContent = 'Error: ' + err.message; }
-  finally { send.disabled = false; input.focus(); }
-};
-input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('form').requestSubmit(); } });
-api('/api/state').then(render);
+/* ---------- rendering ---------- */
+const promptBtn = (label, prompt, cls='btn-soft') => `<button class="${cls}" data-prompt="${esc(prompt)}">${esc(label)}</button>`;
+const chip = (label, prompt) => `<button class="chip" data-prompt="${esc(prompt || label)}">${esc(label)}</button>`;
+
+function update(data) { state = {...state, ...data}; render(); }
+
+function render() {
+  if (!state) return;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  $('#ctx').textContent = `The agent knows you're on: ${VIEW_NAMES[view]}`;
+  const incomplete = state.drafts.filter(d => d.progress < 100 && !d.submitted_as).length;
+  const crit = state.measurement.filter(m => m.issues.some(i => i.severity === 'critical')).length;
+  $('#c-setup').hidden = !incomplete; $('#c-setup').textContent = incomplete;
+  $('#c-measurement').hidden = !crit; $('#c-measurement').textContent = crit;
+  $('#view').innerHTML = ({setup:renderSetup, performance:renderPerformance, measurement:renderMeasurement})[view]();
+  renderPending();
+  if (busy) document.querySelectorAll('[data-prompt]').forEach(b => b.disabled = true);
+}
+
+function renderPending() {
+  const p = $('#pending');
+  p.innerHTML = state.pending.length ? '' : '<div class="empty small">Nothing pending.</div>';
+  for (const x of state.pending) {
+    const d = document.createElement('div');
+    d.className = 'proposal'; d.dataset.id = x.id;
+    d.innerHTML = `<div><strong>${esc(x.id)}</strong> · ${esc(PLAT[x.platform])}</div><div>${esc(x.summary)}</div>` +
+      (x.reason ? `<div class="reason">${esc(x.reason)}</div>` : '') +
+      `<div class="actions"><button class="approve">Approve</button><button class="reject">Reject</button></div>`;
+    d.querySelector('.approve').onclick = () => decide(x.id, 'approve');
+    d.querySelector('.reject').onclick = () => decide(x.id, 'reject');
+    p.appendChild(d);
+  }
+}
+
+function renderSetup() {
+  const drafts = state.drafts.map(d => {
+    const status = d.submitted_as ? `<span class="pill neutral">↗ Submitted as ${esc(d.submitted_as)}</span>`
+      : d.progress === 100 ? `<span class="pill good">✓ Ready</span>` : `<span class="pill warn">● ${d.progress}% complete</span>`;
+    const items = d.checklist.map(i => `<li><span class="ic ${i.done ? 'ok' : 'todo'}">${i.done ? '✓' : '○'}</span>` +
+      `<span>${esc(i.label)}</span><span class="${i.done ? '' : 'muted'}">${esc(String(i.detail).replace(/_/g, ' '))}</span></li>`).join('');
+    const action = d.submitted_as ? '' : d.progress === 100
+      ? promptBtn('Submit for approval', `Submit draft ${d.id} for approval.`, 'btn')
+      : promptBtn('Finish this with the agent', `Help me finish draft ${d.id}. Missing: ${d.missing.join(', ')}.`, 'btn');
+    return `<div class="card"><div class="row"><h3>${esc(d.name || 'Untitled campaign')}</h3>${status}</div>
+      <div class="muted small">${esc(PLAT[d.platform])} · ${esc(d.id)}</div>
+      <div class="bar" role="progressbar" aria-valuenow="${d.progress}" aria-valuemin="0" aria-valuemax="100"><span style="width:${d.progress}%"></span></div>
+      <ul class="check">${items}</ul>${action}</div>`;
+  }).join('');
+  const live = state.campaigns.map(c => `<tr><td>${esc(c.name)}<div class="muted small">${esc(c.id)}</div></td><td>${esc(PLAT[c.platform])}</td>
+      <td class="n">${money(c.daily_budget)}/day</td><td>${esc(c.bid_strategy.replace('_', ' '))}${c.bid_amount ? ' ' + money(c.bid_amount) : ''}</td>
+      <td>${c.status === 'active' ? '<span class="pill good">● Active</span>' : '<span class="pill neutral">❚❚ Paused</span>'}</td></tr>`).join('');
+  return `<div class="view-head"><h2>Campaign setup</h2></div>
+    <p class="sub">Build campaigns step by step with the agent. Drafts spend nothing; launching always needs your approval.</p>
+    <div class="chips">${chip('New Google Ads campaign', 'I want to set up a new Google Ads search campaign.')}
+      ${chip('New Meta campaign', 'I want to set up a new Meta campaign.')}
+      ${chip('New Reddit campaign', 'I want to set up a new Reddit campaign.')}
+      ${chip('New Pinterest campaign', 'I want to set up a new Pinterest campaign.')}
+      ${chip("What's left to launch?", 'What do I still need to finish before my drafts can launch?')}</div>
+    <h3 style="margin:0 0 10px">Drafts</h3>
+    <div class="grid">${drafts || '<div class="card empty">No drafts yet. Pick a platform above to start one.</div>'}</div>
+    <h3 style="margin:22px 0 10px">Campaigns on the platforms</h3>
+    ${live ? `<table><thead><tr><th>Campaign</th><th>Platform</th><th class="n">Budget</th><th>Bidding</th><th>Status</th></tr></thead><tbody>${live}</tbody></table>`
+           : '<div class="card empty">None yet.</div>'}`;
+}
+
+function goalStatus(c) {
+  if (c.target_cpa && c.cpa != null) {
+    const ok = c.cpa <= c.target_cpa;
+    return `<span class="pill ${ok ? 'good' : 'bad'}">${ok ? '✓' : '▲'} CPA ${money(c.cpa)} vs ${money(c.target_cpa)}</span>`;
+  }
+  if (c.target_roas) {
+    const ok = c.roas >= c.target_roas;
+    return `<span class="pill ${ok ? 'good' : 'bad'}">${ok ? '✓' : '▼'} ROAS ${c.roas.toFixed(2)} vs ${c.target_roas.toFixed(2)}</span>`;
+  }
+  return '<span class="pill neutral">No target set</span>';
+}
+
+const REC_LABEL = {increase_budget:'Raise budget', decrease_budget:'Lower budget', increase_bid:'Raise bid', decrease_bid:'Lower bid', pause:'Pause'};
+
+function renderPerformance() {
+  const p = state.performance, t = p.totals;
+  const tiles = [['Spend', money0(t.spend)], ['Revenue', money0(t.revenue)], ['ROAS', t.roas == null ? '–' : t.roas.toFixed(2) + '×'],
+                 ['CPA', money(t.cpa)], ['Conversions', t.conversions.toLocaleString('en-US')]]
+    .map(([k, v]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  const rows = p.campaigns.map(c => {
+    const recs = c.recommendations.map(r => `<div class="rec">${promptBtn(
+        REC_LABEL[r.kind] + (r.suggested != null ? ` to ${money(r.suggested)}` : ''),
+        `For ${c.id} (${c.name}): ${REC_LABEL[r.kind].toLowerCase()}${r.suggested != null ? ' from ' + money(r.current) + ' to ' + money(r.suggested) : ''}. Explain briefly and propose it.`)}
+        <span class="why">${esc(r.rationale)} <em>(${esc(r.confidence)} confidence)</em></span></div>`).join('');
+    const pacing = c.pacing < 0.6 ? `<span class="pill warn">▼ ${pct(c.pacing)}</span>` : pct(c.pacing);
+    return `<tr><td><strong>${esc(c.name)}</strong><div class="muted small">${esc(PLAT[c.platform])} · ${esc(c.id)} · ${money(c.daily_budget)}/day</div>
+        ${recs || '<div class="muted small" style="margin-top:6px">No changes recommended.</div>'}</td>
+      <td class="n">${money0(c.spend)}</td><td class="n">${pacing}</td><td class="n">${c.conversions}</td>
+      <td class="n">${c.roas.toFixed(2)}×</td><td class="n">${money(c.cpc)}</td><td>${goalStatus(c)}</td></tr>`;
+  }).join('');
+  return `<div class="view-head"><h2>Performance</h2><span class="muted small">Simulated data · last ${p.lookback_days} days</span></div>
+    <p class="sub">The agent's recommendations come from fixed rules you can check. Click one to have the agent explain and propose it.</p>
+    <div class="chips">${chip('How are my campaigns doing?')}${chip('What should I scale?', 'Which campaigns should I scale, and by how much?')}
+      ${chip('Where am I wasting spend?')}${chip('Compare platforms', 'Compare performance across platforms and suggest how to shift budget.')}</div>
+    <div class="tiles">${tiles}</div>
+    ${rows ? `<table><thead><tr><th>Campaign &amp; recommendations</th><th class="n">Spend</th><th class="n">Pacing</th><th class="n">Conv.</th><th class="n">ROAS</th><th class="n">CPC</th><th>Goal</th></tr></thead><tbody>${rows}</tbody></table>`
+          : '<div class="card empty">No campaigns with spend yet.</div>'}`;
+}
+
+function renderMeasurement() {
+  const SEV = {critical:['bad', '✕'], serious:['bad', '!'], warning:['warn', '▲']};
+  const cards = state.measurement.map(m => {
+    const health = m.score >= 80 ? '<span class="pill good">✓ Healthy</span>' : m.score >= 50 ? '<span class="pill warn">▲ Needs work</span>'
+                 : m.tag_installed ? '<span class="pill bad">✕ Broken</span>' : '<span class="pill bad">✕ Not set up</span>';
+    const ev = m.events.length ? m.events.map(e => `${esc(e.name)} <span class="pill ${e.status === 'active' ? 'good' : e.status === 'not_firing' ? 'bad' : 'neutral'}">${
+      e.status === 'active' ? '✓ ' + e.count_7d + ' in 7d' : e.status === 'not_firing' ? '✕ not firing' : 'no activity'}</span>${e.value_tracking ? ' <span class="muted small">+value</span>' : ''}`).join('<br>') : '<span class="muted">None</span>';
+    const issues = m.issues.map(i => `<div class="issue"><span><span class="pill ${SEV[i.severity][0]}">${SEV[i.severity][1]} ${esc(i.severity)}</span> ${esc(i.message)}</span>
+        <span class="fix">${esc(i.fix)}</span>${promptBtn('Fix with agent', `Help me fix this on ${PLAT[m.platform]}: ${i.message}.`)}</div>`).join('');
+    return `<div class="card"><div class="row"><h3>${esc(PLAT[m.platform])}</h3>${health}</div>
+      <div class="row" style="margin-top:6px"><span class="score">${m.score}<span class="muted small">/100</span></span></div>
+      <dl><dt>Tag / pixel</dt><dd>${m.tag_installed ? '✓ Installed' + (m.tag_last_seen_hours != null ? `, last seen ${m.tag_last_seen_hours < 1 ? '<1' : Math.round(m.tag_last_seen_hours)}h ago` : '') : '✕ Not installed'}</dd>
+        <dt>Conversions API</dt><dd>${m.capi_enabled ? '✓ On' : '○ Off'}</dd>
+        <dt>Conversion events</dt><dd>${ev}</dd>
+        <dt>UTM template</dt><dd>${m.utm_template ? `<code class="small">${esc(m.utm_template)}</code>` : '<span class="muted">Not set</span>'}</dd>
+        <dt>Attribution</dt><dd>${m.click_attribution_days}-day click, ${m.view_attribution_days}-day view</dd></dl>
+      ${issues || '<div class="muted small">No issues found.</div>'}</div>`;
+  }).join('');
+  return `<div class="view-head"><h2>Measurement</h2></div>
+    <p class="sub">Tracking health per ad account. Without working conversion tracking, the platforms can't optimize and the agent can't judge performance.</p>
+    <div class="chips">${chip('Audit my tracking', 'Audit my measurement setup across all platforms and tell me what to fix first.')}
+      ${chip('Set up UTMs everywhere', 'Propose consistent UTM templates for every platform.')}
+      ${chip('Explain attribution windows', 'Explain my attribution windows and whether they should match across platforms.')}</div>
+    <div class="grid">${cards}</div>`;
+}
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.view; render(); });
+api('/api/state').then(update);
 </script>
 </body>
 </html>

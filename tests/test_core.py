@@ -60,8 +60,8 @@ def test_guardrails(env):
 
 
 def test_no_tool_can_approve():
-    names = {t["name"] for t in TOOLS}
-    assert not any("approve" in n or n.startswith(("set_", "create_", "launch")) for n in names)
+    names = {t["name"] for t in TOOLS} - {"create_draft"}  # drafts live in the app and spend nothing
+    assert not any("approve" in n or n.startswith(("set_", "create_", "launch", "update_m")) for n in names)
 
 
 def test_reject_and_double_approve(env):

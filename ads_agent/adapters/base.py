@@ -9,6 +9,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from datetime import date
 
+from ..measurement import MeasurementSetup
 from ..models import BidStrategy, Campaign, CampaignSpec, CampaignStatus, DailyMetrics, Platform
 
 
@@ -56,3 +57,13 @@ class AdPlatformAdapter(ABC):
 
     @abstractmethod
     def get_metrics(self, campaign_id: str, start: date, end: date) -> list[DailyMetrics]: ...
+
+    # -- measurement --------------------------------------------------------------
+    @abstractmethod
+    def get_measurement(self) -> MeasurementSetup: ...
+
+    @abstractmethod
+    def update_measurement(self, *, add_event: str | None = None, value_tracking: bool | None = None,
+                           utm_template: str | None = None, capi_enabled: bool | None = None,
+                           click_attribution_days: int | None = None,
+                           view_attribution_days: int | None = None) -> MeasurementSetup: ...

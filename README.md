@@ -20,6 +20,8 @@ marketer ⇄ CLI chat ⇄ AdsAgent (Claude tool loop) ⇄ ToolExecutor
 | Tools | `ads_agent/tools.py` | Tool schemas exposed to Claude and their execution |
 | Approval gate | `ads_agent/proposals.py` | Every spend-affecting action is a proposal. Only the app (not the model) can approve. Guardrails are checked at proposal time and again at execution. JSONL audit log. |
 | Web chat | `ads_agent/web.py`, `ads_agent/static/index.html` | FastAPI app and single-page chat; approvals go through `/api/proposals/{id}/approve`, which only the browser calls |
+| Drafts | `ads_agent/drafts.py` | Campaign drafts and the launch checklist |
+| Measurement | `ads_agent/measurement.py` | Tracking setup per ad account, issues and health score |
 | Recommendations | `ads_agent/recommendations.py` | Deterministic rules: scale budget-limited winners, cut bids/budgets on campaigns missing CPA/ROAS targets, raise bids on underdelivering manual bids, pause zero-conversion spenders, hold when data is thin |
 
 ### Safety rails
@@ -35,7 +37,13 @@ ant auth login        # or set ANTHROPIC_API_KEY
 ads-agent --demo      # preloads 3 sample campaigns with performance history
 ```
 
-Or use the web chat (chat on the left, Approve / Reject buttons and campaign list on the right):
+Or use the web app. It has three tabs, each with the agent chat and an approval queue alongside:
+
+- **Campaign setup**: drafts with a launch checklist (budget, bidding, goal, audience, creative, dates, conversion tracking, UTMs). "Finish this with the agent" asks the agent to fill in what's missing; a complete draft is submitted for approval.
+- **Performance**: KPI tiles, per-campaign spend, pacing, ROAS, CPC and CPA vs target, with rule-based recommendations you can click to have the agent explain and propose.
+- **Measurement**: per-platform tracking health (tag/pixel, conversions API, conversion events, value tracking, UTMs, attribution windows) with a score, issues and "Fix with agent".
+
+The agent is told which tab you're on, and every change still needs your approval.
 
 ```bash
 ads-agent-web         # http://127.0.0.1:8000, sample campaigns preloaded (--no-demo to start empty)

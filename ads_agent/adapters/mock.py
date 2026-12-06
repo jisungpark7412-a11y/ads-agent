@@ -5,6 +5,7 @@ import hashlib
 import random
 from datetime import date, timedelta
 
+from ..measurement import ConversionEvent, MeasurementSetup
 from ..models import BidStrategy, Campaign, CampaignSpec, CampaignStatus, DailyMetrics, Platform
 from .base import AdPlatformAdapter, AdPlatformError
 
@@ -27,6 +28,7 @@ class MockAdapter(AdPlatformAdapter):
         self._campaigns: dict[str, Campaign] = {}
         self._history: dict[str, list[DailyMetrics]] = {}
         self._counter = 0
+        self.measurement = MeasurementSetup(platform=platform)
 
     # -- campaign management -------------------------------------------------
     def create_campaign(self, spec: CampaignSpec) -> Campaign:
@@ -66,6 +68,33 @@ class MockAdapter(AdPlatformAdapter):
             raise AdPlatformError("campaign uses lowest-cost bidding; switch to cost_cap or manual_cpc to set a bid")
         c.spec.bid_amount = round(bid_amount, 2)
         return c
+
+    # -- measurement ------------------------------------------------------------
+    def get_measurement(self) -> MeasurementSetup:
+        return self.measurement
+
+    def update_measurement(self, *, add_event=None, value_tracking=None, utm_template=None, capi_enabled=None,
+                           click_attribution_days=None, view_attribution_days=None) -> MeasurementSetup:
+        m = self.measurement
+        if add_event:
+            ev = m.event(add_event)
+            if ev is None:
+                # A new event shows "no recent activity" until the site sends it.
+                ev = ConversionEvent(name=add_event)
+                m.events.append(ev)
+            if value_tracking is not None:
+                ev.value_tracking = value_tracking
+        if utm_template is not None:
+            m.utm_template = utm_template
+        if capi_enabled is not None:
+            m.capi_enabled = capi_enabled
+        for name, val in (("click_attribution_days", click_attribution_days),
+                          ("view_attribution_days", view_attribution_days)):
+            if val is not None:
+                if val not in (0, 1, 7, 28):
+                    raise AdPlatformError(f"{name} must be one of 0, 1, 7, 28")
+                setattr(m, name, val)
+        return m
 
     # -- metrics ----------------------------------------------------------------
     def seed_history(self, campaign_id: str, days: list[DailyMetrics]) -> None:
