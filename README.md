@@ -1,0 +1,54 @@
+# Ads Agent
+
+A conversational agent that lets a marketer plan, create and optimize campaigns on **Google Ads, Meta, Reddit Ads and Pinterest Ads**, and recommends bid and budget changes based on performance.
+
+> **Mock mode only.** All four platforms are simulated in memory. No credentials, no network calls to ad platforms, no real spend.
+
+## How it works
+
+```
+marketer ⇄ CLI chat ⇄ AdsAgent (Claude tool loop) ⇄ ToolExecutor
+                                                      ├─ read-only: list_campaigns, get_platform_info, get_performance
+                                                      └─ propose_*  ──► ProposalStore ──(marketer /approve)──► platform adapter
+```
+
+| Piece | File | What it does |
+|---|---|---|
+| Data model | `ads_agent/models.py` | Platform-neutral campaign spec, targeting, creatives, daily metrics |
+| Adapters | `ads_agent/adapters/` | `AdPlatformAdapter` interface; `MockAdapter` per platform with its own min budget, bid strategies and terms |
+| Agent | `ads_agent/agent.py` | Claude Opus 5.5 tool-use loop, adaptive thinking, server-side refusal fallback |
+| Tools | `ads_agent/tools.py` | Tool schemas exposed to Claude and their execution |
+| Approval gate | `ads_agent/proposals.py` | Every spend-affecting action is a proposal. Only the app (not the model) can approve. Guardrails are checked at proposal time and again at execution. JSONL audit log. |
+| Recommendations | `ads_agent/recommendations.py` | Deterministic rules: scale budget-limited winners, cut bids/budgets on campaigns missing CPA/ROAS targets, raise bids on underdelivering manual bids, pause zero-conversion spenders, hold when data is thin |
+
+### Safety rails
+- The model has **no tool that spends money**. `propose_*` tools only create pending proposals; the marketer runs `/approve P1`.
+- New campaigns are created **paused**; launching is a separate approval.
+- Guardrails (`Guardrails` in `proposals.py`): per-campaign daily cap ($500), total active daily cap ($2,000), max 50% change per step.
+
+## Run it
+
+```bash
+pip install -e '.[dev]'
+ant auth login        # or set ANTHROPIC_API_KEY
+ads-agent --demo      # preloads 3 sample campaigns with performance history
+```
+
+Try:
+- "How are my campaigns doing? What should I scale?"
+- "Launch a $40/day Pinterest traffic campaign for our spring trail shoe sale."
+- `/proposals`, `/approve P1`, `/reject P2`
+
+## Tests
+
+```bash
+pytest
+```
+Tests cover recommendations, the approval gate, guardrails, and the agent loop with a scripted fake Claude client (no API calls).
+
+## Next steps
+- Real adapters against each platform's sandbox/test accounts (Google Ads test accounts, Meta sandbox ad accounts, Reddit and Pinterest APIs)
+- Web chat UI with approve/reject buttons
+- Persist campaigns, proposals and history in a database
+- Scheduled performance checks that post recommendations
+- Per-platform minimums and bid strategies in the mocks are placeholders and should be checked against each platform's current docs
